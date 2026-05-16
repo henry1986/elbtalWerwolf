@@ -1,5 +1,7 @@
 package com.github.henry1986.elbtal.model
 
+import androidx.annotation.StringRes
+
 enum class Team {
     DORF, WERWOELF, VAMPIRE, KULT, SONSTIGE
 }
@@ -13,12 +15,13 @@ enum class PlayerStatus {
 }
 
 data class Role(
-    val name: String,
-    val description: String,
+    val id: String, // Eindeutige ID für Logik-Checks (z.B. "HEXE", "SEHERIN")
+    @get:StringRes val nameResId: Int,
+    @get:StringRes val descriptionResId: Int,
     val team: Team,
     val alignment: Alignment,
-    val isActive: Boolean, // true = aktiv (a), false = passiv (p)
-    val callOrder: Int? = null // Aufrufreihenfolge in der Nacht
+    val isActive: Boolean,
+    val callOrder: Int? = null
 )
 
 data class Player(
