@@ -73,7 +73,7 @@ object RoleRepository {
         Role("VALENTINA", R.string.role_valentina_name, R.string.role_valentina_desc, Team.VAMPIRE, Alignment.MONSTER, true, 160),
 
         // SONSTIGE BÖSE
-        Role("KULTFUEHRER", R.string.role_kultfuehrer_name, R.string.role_kultfuehrer_desc, Team.KULT, Alignment.MENSCH, true, 240),
+        Role("KULTFUEHRER", R.string.role_kultfuehrer_name, R.string.role_kultfuehrer_desc, Team.SONSTIGE, Alignment.MENSCH, true, 240),
         Role("LINKER_BLOB", R.string.role_linker_blob_name, R.string.role_linker_blob_desc, Team.SONSTIGE, Alignment.MONSTER, false),
         Role("RECHTER_BLOB", R.string.role_rechter_blob_name, R.string.role_rechter_blob_desc, Team.SONSTIGE, Alignment.MONSTER, false),
         Role("VIRUS", R.string.role_virus_name, R.string.role_virus_desc, Team.SONSTIGE, Alignment.MONSTER, true, 170),
