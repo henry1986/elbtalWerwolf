@@ -4,6 +4,7 @@ build/
 capture/
 /build
 /app/build/
+.gradle
 
 # IntelliJ / Android Studio
 *.iml
@@ -14,11 +15,22 @@ capture/
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+/.idea/modules/
+/.idea/jarRepositories.xml
+/.idea/compiler.xml
+/.idea/deploymentTargetSelector.xml
+
+# Local configuration
+local.properties
 .DS_Store
-/build
-/captures
+
+# Binaries
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# External native build output
 .externalNativeBuild
 .cxx
 
-# APKs (Falls mal welche im Projektordner landen)
+# APKs
 *.apk
