@@ -130,10 +130,26 @@ data class GameSession(
     val eventLog: List<GameEvent> = emptyList(),
     val currentPhase: GamePhase = GamePhase.SETUP,
     val nightCount: Int = 0,
-    val currentNightStep: Int = 0,
-    val amulettSchutzHolderId: String? = null,
-    val amulettSchmutzHolderId: String? = null
+    val currentNightStep: Int = 0
 ) {
+    /**
+     * Ermittelt den Teilnehmer, der aktuell das Amulett des Schutzes besitzt.
+     */
+    fun getAmulettSchutzHolderId(): String? {
+        return eventLog
+            .filter { it.type == EventType.GIVE_AMULETT_SCHUTZ }
+            .lastOrNull()?.targetParticipantId
+    }
+
+    /**
+     * Ermittelt den Teilnehmer, der aktuell das Amulett des Schmutzes besitzt.
+     */
+    fun getAmulettSchmutzHolderId(): String? {
+        return eventLog
+            .filter { it.type == EventType.GIVE_AMULETT_SCHMUTZ }
+            .lastOrNull()?.targetParticipantId
+    }
+
     /**
      * Ermittelt die Teilnehmer-IDs, die in der aktuellen Nacht angegriffen wurden.
      */

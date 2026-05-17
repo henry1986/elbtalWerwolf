@@ -18,7 +18,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.github.henry1986.elbtal.ui.screens.AssignmentScreen
 import com.github.henry1986.elbtal.ui.screens.NightScreen
 import com.github.henry1986.elbtal.ui.screens.ParticipantScreen
 import com.github.henry1986.elbtal.ui.screens.RoleSelectionScreen
@@ -108,20 +107,10 @@ class MainActivity : ComponentActivity() {
                                 RoleSelectionScreen(
                                     viewModel = gameViewModel,
                                     onBack = { navController.popBackStack() },
-                                    onNavigateToAssignment = { 
-                                        gameViewModel.assignRolesRandomly()
-                                        navController.navigate("assignment") 
+                                    onNavigateToSeating = { 
+                                        navController.navigate("seating") 
                                     },
                                     onMenuClick = { scope.launch { drawerState.open() } }
-                                )
-                            }
-                            composable("assignment") {
-                                AssignmentScreen(
-                                    viewModel = gameViewModel,
-                                    onBack = { navController.popBackStack() },
-                                    onConfirmAssignment = { 
-                                        navController.navigate("seating") 
-                                    }
                                 )
                             }
                             composable("night") {

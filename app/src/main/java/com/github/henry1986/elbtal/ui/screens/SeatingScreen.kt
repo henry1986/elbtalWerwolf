@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +33,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 enum class InteractionMode {
-    SWAP, ROLE_CARD
+    SWAP_SEATS, SWAP_ROLES, ROLE_CARD
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,8 +47,60 @@ fun SeatingScreen(
     val assignmentMap by viewModel.assignmentMap.collectAsState()
     var selectedIndex by remember { mutableIntStateOf(-1) }
     var showRoles by remember { mutableStateOf(false) }
-    var interactionMode by remember { mutableStateOf(InteractionMode.SWAP) }
+    var interactionMode by remember { mutableStateOf(InteractionMode.SWAP_SEATS) }
     var participantForCardId by remember { mutableStateOf<String?>(null) }
+    var participantForAssignmentId by remember { mutableStateOf<String?>(null) }
+    var showShuffleConfirmation by remember { mutableStateOf(false) }
+
+    // Dialog für Neuzuweisung Bestätigung
+    if (showShuffleConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showShuffleConfirmation = false },
+            title = { Text("Rollen neu zuordnen?") },
+            text = { Text("Die aktuellen Rollenzuweisungen werden dabei überschrieben. Möchtest du fortfahren?") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.assignRolesRandomly()
+                    showShuffleConfirmation = false
+                }) { Text("Neu zuordnen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showShuffleConfirmation = false }) { Text("Abbrechen") }
+            }
+        )
+    }
+
+    // Dialog für Rollenzuweisung
+    if (participantForAssignmentId != null) {
+        val unassignedRoles = state.selectedRoles
+            .filter { it.isForAssignment }
+            .filter { sRole -> !assignmentMap.values.contains(sRole.id) }
+        
+        AlertDialog(
+            onDismissRequest = { participantForAssignmentId = null },
+            title = { Text("Rolle zuweisen") },
+            text = {
+                if (unassignedRoles.isEmpty()) {
+                    Text("Alle gewählten Rollen sind bereits vergeben.")
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                        items(unassignedRoles) { sRole ->
+                            ListItem(
+                                headlineContent = { Text(stringResource(sRole.role.nameResId)) },
+                                modifier = Modifier.clickable {
+                                    viewModel.assignParticipantToSelectedRole(participantForAssignmentId!!, sRole.id)
+                                    participantForAssignmentId = null
+                                }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { participantForAssignmentId = null }) { Text("Abbrechen") }
+            }
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -55,6 +110,17 @@ fun SeatingScreen(
                     navigationIcon = {
                         IconButton(onClick = onMenuClick) {
                             Icon(Icons.Default.Menu, contentDescription = "Menü")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            if (assignmentMap.isEmpty()) {
+                                viewModel.assignRolesRandomly()
+                            } else {
+                                showShuffleConfirmation = true
+                            }
+                        }) {
+                            Icon(Icons.Default.Shuffle, contentDescription = "Neu zuordnen")
                         }
                     }
                 )
@@ -140,14 +206,25 @@ fun SeatingScreen(
                                         )
                                         .clickable {
                                             if (interactionMode == InteractionMode.ROLE_CARD) {
-                                                participantForCardId = participant.id
+                                                val hasRole = (state.activeGame != null && state.activeGame!!.players.any { it.participantId == participant.id }) ||
+                                                              (state.activeGame == null && assignmentMap.containsKey(participant.id))
+                                                
+                                                if (hasRole) {
+                                                    participantForCardId = participant.id
+                                                } else {
+                                                    participantForAssignmentId = participant.id
+                                                }
                                             } else {
                                                 if (selectedIndex == -1) {
                                                     selectedIndex = index
                                                 } else if (selectedIndex == index) {
                                                     selectedIndex = -1
                                                 } else {
-                                                    viewModel.swapPlayers(selectedIndex, index)
+                                                    if (interactionMode == InteractionMode.SWAP_SEATS) {
+                                                        viewModel.swapPlayers(selectedIndex, index)
+                                                    } else {
+                                                        viewModel.swapRolesOfParticipants(state.participants[selectedIndex].id, participant.id)
+                                                    }
                                                     selectedIndex = -1
                                                 }
                                             }
@@ -177,7 +254,7 @@ fun SeatingScreen(
                                                 maxLines = 1
                                             )
                                         }
-                                        if (selectedIndex == index && interactionMode == InteractionMode.SWAP) {
+                                        if (selectedIndex == index && (interactionMode == InteractionMode.SWAP_SEATS || interactionMode == InteractionMode.SWAP_ROLES)) {
                                             Icon(
                                                 Icons.Default.SyncAlt,
                                                 contentDescription = null,
@@ -224,14 +301,24 @@ fun SeatingScreen(
                             Text("Interaktion:", style = MaterialTheme.typography.titleMedium)
                             SingleChoiceSegmentedButtonRow {
                                 SegmentedButton(
-                                    selected = interactionMode == InteractionMode.SWAP,
+                                    selected = interactionMode == InteractionMode.SWAP_SEATS,
                                     onClick = { 
-                                        interactionMode = InteractionMode.SWAP 
+                                        interactionMode = InteractionMode.SWAP_SEATS 
                                         selectedIndex = -1
                                     },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
                                 ) {
-                                    Text("Tauschen")
+                                    Text("Sitze")
+                                }
+                                SegmentedButton(
+                                    selected = interactionMode == InteractionMode.SWAP_ROLES,
+                                    onClick = { 
+                                        interactionMode = InteractionMode.SWAP_ROLES 
+                                        selectedIndex = -1
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+                                ) {
+                                    Text("Rollen")
                                 }
                                 SegmentedButton(
                                     selected = interactionMode == InteractionMode.ROLE_CARD,
@@ -239,7 +326,7 @@ fun SeatingScreen(
                                         interactionMode = InteractionMode.ROLE_CARD 
                                         selectedIndex = -1
                                     },
-                                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
                                 ) {
                                     Text("Karte")
                                 }
@@ -247,9 +334,11 @@ fun SeatingScreen(
                         }
                         
                         Text(
-                            text = if (interactionMode == InteractionMode.SWAP) 
-                                "Tippe zwei Spieler an, um ihre Plätze zu tauschen."
-                                else "Tippe einen Spieler an, um ihm seine Rollenkarte zu zeigen.",
+                            text = when(interactionMode) {
+                                InteractionMode.SWAP_SEATS -> "Tippe zwei Spieler an, um ihre Plätze zu tauschen."
+                                InteractionMode.SWAP_ROLES -> "Tippe zwei Spieler an, um ihre Rollen zu tauschen."
+                                InteractionMode.ROLE_CARD -> "Tippe einen Spieler an, um ihm seine Karte zu zeigen (oder Rolle zuzuweisen)."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -289,7 +378,7 @@ fun SeatingScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(
-                                containerColor = Color(assignedRole.team.colorHex).copy(alpha = 0.2f)
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         ) {
                             Column(modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
@@ -307,6 +396,17 @@ fun SeatingScreen(
                                 Text(
                                     text = stringResource(assignedRole.descriptionResId),
                                     style = MaterialTheme.typography.bodyLarge
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = "Gesinnung (Seherin):",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (assignedRole.alignment == com.github.henry1986.elbtal.model.Alignment.MENSCH) "Mensch (Gut)" else "Monster (Böse)",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (assignedRole.alignment == com.github.henry1986.elbtal.model.Alignment.MENSCH) Color(0xFF4CAF50) else Color(0xFFF44336)
                                 )
                                 Spacer(modifier = Modifier.height(24.dp))
                                 Text(

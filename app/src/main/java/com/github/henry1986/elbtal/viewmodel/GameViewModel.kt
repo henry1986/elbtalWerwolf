@@ -93,6 +93,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (selectedRoleId == null) {
                 newMap.remove(participantId)
             } else {
+                // Falls die Rolle schon jemand anderem gehört, dort entfernen (Eindeutigkeit)
                 newMap.entries.removeIf { it.value == selectedRoleId }
                 newMap[participantId] = selectedRoleId
             }
@@ -118,6 +119,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             
             if (p1Id != null) newMap[p1Id] = role2Id
             if (p2Id != null) newMap[p2Id] = role1Id
+            
+            newMap
+        }
+    }
+
+    /**
+     * Tauscht die Rollen zwischen zwei Teilnehmern.
+     */
+    fun swapRolesOfParticipants(p1Id: String, p2Id: String) {
+        _assignmentMap.update { current ->
+            val newMap = current.toMutableMap()
+            val r1Id = current[p1Id]
+            val r2Id = current[p2Id]
+            
+            if (r1Id != null) newMap[p2Id] = r1Id else newMap.remove(p2Id)
+            if (r2Id != null) newMap[p1Id] = r2Id else newMap.remove(p1Id)
             
             newMap
         }

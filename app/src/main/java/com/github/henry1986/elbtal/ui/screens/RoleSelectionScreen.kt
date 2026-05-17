@@ -7,17 +7,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.henry1986.elbtal.data.RoleRepository
@@ -30,7 +34,7 @@ import com.github.henry1986.elbtal.viewmodel.GameViewModel
 fun RoleSelectionScreen(
     viewModel: GameViewModel,
     onBack: () -> Unit,
-    onNavigateToAssignment: () -> Unit,
+    onNavigateToSeating: () -> Unit,
     onMenuClick: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
@@ -41,6 +45,7 @@ fun RoleSelectionScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var setName by remember { mutableStateOf("") }
     var showSetsDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
 
     val categories = listOf("Dorfbewohner", "Werwölfe", "Vampire", "Andere")
 
@@ -152,14 +157,10 @@ fun RoleSelectionScreen(
                     IconButton(onClick = { showSaveDialog = true }) {
                         Icon(Icons.Default.Save, contentDescription = "Set speichern")
                     }
+                    IconButton(onClick = onNavigateToSeating) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Sitzordnung")
+                    }
                 }
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNavigateToAssignment,
-                icon = { Icon(Icons.Default.Add, "Zuordnen") },
-                text = { Text("Zuordnen") }
             )
         }
     ) { paddingValues ->
@@ -169,6 +170,23 @@ fun RoleSelectionScreen(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
+            // Suchfunktion
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Rolle suchen...") },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Löschen")
+                        }
+                    }
+                }
+            )
+
             // Team Auswahl
             Text("Team wählen:", style = MaterialTheme.typography.titleMedium)
             Row(
@@ -212,7 +230,11 @@ fun RoleSelectionScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            val context = LocalContext.current
             val filteredRoles = RoleRepository.allRoles.filter { role ->
+                val roleName = context.getString(role.nameResId)
+                val matchesSearch = roleName.contains(searchQuery, ignoreCase = true)
+                
                 val matchesCategory = when (selectedCategory) {
                     "Dorfbewohner" -> role.team == Team.DORF
                     "Werwölfe" -> role.team == Team.WERWOELF
@@ -223,7 +245,8 @@ fun RoleSelectionScreen(
                 val matchesSub = if (selectedCategory == "Dorfbewohner" && showActiveOnly != null) {
                     role.isActive == showActiveOnly
                 } else true
-                matchesCategory && matchesSub
+                
+                matchesSearch && matchesCategory && matchesSub
             }
 
             Text("Verfügbare Rollen:", style = MaterialTheme.typography.titleMedium)
