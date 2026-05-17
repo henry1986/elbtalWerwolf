@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.*
@@ -26,20 +26,15 @@ import com.github.henry1986.elbtal.viewmodel.GameViewModel
 fun AssignmentScreen(
     viewModel: GameViewModel, 
     onBack: () -> Unit,
-    onStartGame: () -> Unit
+    onConfirmAssignment: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val assignmentMap by viewModel.assignmentMap.collectAsState()
     var selectedRoleId by remember { mutableStateOf<String?>(null) }
     var newPlayerName by remember { mutableStateOf("") }
 
     fun getCategoryColor(team: Team?): Color {
-        return when (team) {
-            Team.DORF -> Color(0xFFFFEB3B) // Gelblich
-            Team.WERWOELF -> Color(0xFFB71C1C) // Dunkelrot
-            Team.VAMPIRE -> Color(0xFFFF1744) // Knalliges Rot
-            Team.SONSTIGE -> Color(0xFF9575CD) // Violett
-            else -> Color.Gray
-        }
+        return team?.let { Color(it.colorHex) } ?: Color.Gray
     }
 
     Scaffold(
@@ -60,13 +55,13 @@ fun AssignmentScreen(
         },
         floatingActionButton = {
             val allAssigned = state.selectedRoles.filter { it.isForAssignment }
-                .all { sRole -> state.players.any { it.selectedRoleId == sRole.id } }
+                .all { sRole -> assignmentMap.values.contains(sRole.id) }
             
-            if (allAssigned && state.players.isNotEmpty()) {
+            if (allAssigned && state.participants.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    onClick = onStartGame,
-                    icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                    text = { Text("Spiel starten") }
+                    onClick = onConfirmAssignment,
+                    icon = { Icon(Icons.Default.Check, contentDescription = null) },
+                    text = { Text("Sitzordnung prüfen") }
                 )
             }
         }
@@ -77,37 +72,12 @@ fun AssignmentScreen(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = newPlayerName,
-                    onValueChange = { newPlayerName = it },
-                    label = { Text("Neuer Spieler") },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
-                )
-                IconButton(onClick = {
-                    if (newPlayerName.isNotBlank()) {
-                        viewModel.addPlayer(newPlayerName)
-                        newPlayerName = ""
-                    }
-                }) {
-                    Icon(Icons.Default.Add, contentDescription = "Spieler hinzufügen")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
+            val rolesToAssign = state.selectedRoles.filter { it.isForAssignment }
 
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Text(
-                        "Tippe zwei Rollen an, um die Spieler zu tauschen, oder füge einen Spieler zu einer freien Rolle hinzu.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                }
-
-                items(state.selectedRoles.filter { it.isForAssignment }) { sRole ->
-                    val assignedPlayer = state.players.find { it.selectedRoleId == sRole.id }
+                items(rolesToAssign) { sRole ->
+                    val participantId = assignmentMap.entries.find { it.value == sRole.id }?.key
+                    val assignedParticipant = state.participants.find { it.id == participantId }
                     val isSelected = selectedRoleId == sRole.id
                     val teamColor = getCategoryColor(sRole.role.team)
 
@@ -120,7 +90,7 @@ fun AssignmentScreen(
                                 } else if (selectedRoleId == sRole.id) {
                                     selectedRoleId = null
                                 } else {
-                                    viewModel.swapSelectedRoles(selectedRoleId!!, sRole.id)
+                                    viewModel.swapAssignments(selectedRoleId!!, sRole.id)
                                     selectedRoleId = null
                                 }
                             },
@@ -136,22 +106,17 @@ fun AssignmentScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
+                                    Text(stringResource(sRole.role.nameResId), style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        stringResource(sRole.role.nameResId),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        assignedPlayer?.name ?: "Nicht zugewiesen",
+                                        assignedParticipant?.name ?: "Nicht zugewiesen",
                                         style = MaterialTheme.typography.headlineSmall,
-                                        color = if (assignedPlayer == null) MaterialTheme.colorScheme.error else Color.Unspecified
+                                        color = if (assignedParticipant == null) MaterialTheme.colorScheme.error else Color.Unspecified
                                     )
                                 }
-                                if (isSelected) {
-                                    Icon(Icons.Default.SwapVert, contentDescription = null)
-                                }
+                                if (isSelected) Icon(Icons.Default.SwapVert, contentDescription = null)
                             }
 
-                            if (assignedPlayer == null) {
+                            if (assignedParticipant == null) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     OutlinedTextField(
@@ -165,7 +130,7 @@ fun AssignmentScreen(
                                     IconButton(
                                         onClick = {
                                             if (newPlayerName.isNotBlank()) {
-                                                viewModel.addPlayer(newPlayerName, sRole.id)
+                                                viewModel.addParticipantAndAssign(newPlayerName, sRole.id)
                                                 newPlayerName = ""
                                                 selectedRoleId = null
                                             }
@@ -180,20 +145,20 @@ fun AssignmentScreen(
                     }
                 }
                 
-                val homelessPlayers = state.players.filter { it.selectedRoleId == null }
-                if (homelessPlayers.isNotEmpty()) {
+                val homelessParticipants = state.participants.filter { p -> !assignmentMap.containsKey(p.id) }
+                if (homelessParticipants.isNotEmpty()) {
                     item {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                        Text("Spieler ohne Rolle:", style = MaterialTheme.typography.titleMedium)
+                        Text("Teilnehmer ohne Rolle:", style = MaterialTheme.typography.titleMedium)
                     }
-                    items(homelessPlayers) { player ->
+                    items(homelessParticipants) { participant ->
                         ListItem(
-                            headlineContent = { Text(player.name) },
+                            headlineContent = { Text(participant.name) },
                             trailingContent = {
                                 Button(
                                     onClick = {
                                         if (selectedRoleId != null) {
-                                            viewModel.assignPlayerToRole(player.id, selectedRoleId)
+                                            viewModel.assignParticipantToSelectedRole(participant.id, selectedRoleId)
                                             selectedRoleId = null
                                         }
                                     },

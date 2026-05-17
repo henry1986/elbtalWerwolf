@@ -138,4 +138,8 @@
     <string name="role_pazifistin_desc">Die Pazifistin nominiert niemals und stimmt immer für Leben.</string>
     <string name="role_amulett_schutz_desc">Das Amulett des Schutzes schützt 24 Stunden vor dem Tod. Landet es ein zweites Mal bei derselben Person, ist es zerstört.</string>
     <string name="role_amulett_schmutz_desc">Wer das Amulett des Schmutzes trägt, verliert in dieser Nacht und am folgenden Tag seine Fähigkeit.</string>
+
+    <!-- Role Tips (Placeholders) -->
+    <string name="role_tip_general">Verhalte dich unauffällig und versuche, Widersprüche in den Aussagen der anderen zu finden.</string>
+    <string name="role_tip_evil">Überlege dir frühzeitig eine harmlose Rolle, die du dem Dorf präsentieren kannst.</string>
 </resources>

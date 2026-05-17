@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,13 +23,20 @@ import com.github.henry1986.elbtal.viewmodel.GameViewModel
 @Composable
 fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsState()
-    var currentStepIndex by remember { mutableStateOf(0) }
+    val activeGame = state.activeGame
+    var currentStepIndex by remember { mutableIntStateOf(0) }
     var showPlayerList by remember { mutableStateOf(false) }
 
-    val nightSteps = remember(state.selectedRoles) {
-        val selectedRoles = state.selectedRoles.map { it.role }
-        
-        selectedRoles
+    if (activeGame == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Kein aktives Spiel vorhanden.")
+        }
+        return
+    }
+
+    val nightSteps = remember(activeGame.players) {
+        activeGame.players
+            .map { it.role }
             .filter { it.isActive && !it.id.contains("BLOB") }
             .distinctBy { 
                 when (it.team) {
@@ -42,7 +50,7 @@ fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
                 when (role.team) {
                     Team.WERWOELF -> "Werwölfe (alle aufwachen)"
                     Team.VAMPIRE -> "Vampire (alle aufwachen)"
-                    else -> "Rolle: " + role.id // ID als Fallback
+                    else -> "Rolle: " + role.id
                 }
             }
     }
@@ -53,15 +61,11 @@ fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
             title = { Text("Spielerstatus") },
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
-                    items(state.players) { player ->
-                        val role = player.selectedRoleId?.let { id -> 
-                            state.selectedRoles.find { it.id == id }?.role 
-                        }
+                    items(activeGame.players) { player ->
+                        val participant = state.participants.find { it.id == player.participantId }
                         ListItem(
-                            headlineContent = { Text(player.name) },
-                            supportingContent = { 
-                                Text(role?.let { stringResource(it.nameResId) } ?: "Keine Rolle") 
-                            },
+                            headlineContent = { Text(participant?.name ?: "???") },
+                            supportingContent = { Text(stringResource(player.role.nameResId)) },
                             trailingContent = {
                                 Button(
                                     onClick = { 
@@ -70,7 +74,7 @@ fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
                                             PlayerStatus.TOT -> PlayerStatus.GEIST
                                             PlayerStatus.GEIST -> PlayerStatus.LEBENDIG
                                         }
-                                        viewModel.updatePlayerStatus(player.id, newStatus)
+                                        viewModel.updatePlayerStatus(player.participantId, newStatus)
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = when(player.status) {
@@ -96,13 +100,16 @@ fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Nachtphase") },
+                title = { Text("Nacht ${activeGame.nightCount}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
                     }
                 },
                 actions = {
+                    IconButton(onClick = { viewModel.undoLastEvent() }) {
+                        Icon(Icons.Default.Undo, contentDescription = "Rückgängig")
+                    }
                     IconButton(onClick = { showPlayerList = true }) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Spielerliste")
                     }
@@ -119,10 +126,7 @@ fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.Center
         ) {
             if (currentStepIndex < nightSteps.size) {
-                Text(
-                    "Aktueller Aufruf:",
-                    style = MaterialTheme.typography.labelLarge
-                )
+                Text("Aktueller Aufruf:", style = MaterialTheme.typography.labelLarge)
                 Text(
                     nightSteps[currentStepIndex],
                     style = MaterialTheme.typography.headlineLarge,
@@ -150,8 +154,8 @@ fun NightScreen(viewModel: GameViewModel, onBack: () -> Unit) {
                     color = Color(0xFF4CAF50)
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onBack) {
-                    Text("Zum Dorf zurückkehren")
+                Button(onClick = { viewModel.stopGame(); onBack() }) {
+                    Text("Spiel beenden & Zum Dorf zurück")
                 }
             }
         }

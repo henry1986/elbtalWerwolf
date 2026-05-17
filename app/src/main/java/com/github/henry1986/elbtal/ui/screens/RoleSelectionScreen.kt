@@ -9,10 +9,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +30,8 @@ import com.github.henry1986.elbtal.viewmodel.GameViewModel
 fun RoleSelectionScreen(
     viewModel: GameViewModel,
     onBack: () -> Unit,
-    onNavigateToAssignment: () -> Unit
+    onNavigateToAssignment: () -> Unit,
+    onMenuClick: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
     
@@ -46,10 +46,10 @@ fun RoleSelectionScreen(
 
     fun getCategoryColor(category: String?): Color {
         return when (category) {
-            "Dorfbewohner" -> Color(0xFFFFEB3B) // Gelblicher
-            "Werwölfe" -> Color(0xFFB71C1C)    // Dunkelrot
-            "Vampire" -> Color(0xFFFF1744)     // Knalligeres Rot
-            "Andere" -> Color(0xFF9575CD)      // Violett
+            "Dorfbewohner" -> Color(Team.DORF.colorHex)
+            "Werwölfe" -> Color(Team.WERWOELF.colorHex)
+            "Vampire" -> Color(Team.VAMPIRE.colorHex)
+            "Andere" -> Color(Team.SONSTIGE.colorHex)
             else -> Color.Gray
         }
     }
@@ -141,8 +141,8 @@ fun RoleSelectionScreen(
             TopAppBar(
                 title = { Text("Rollen auswählen") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                    IconButton(onClick = onMenuClick) {
+                        Icon(Icons.Default.Menu, contentDescription = "Menü")
                     }
                 },
                 actions = {
@@ -254,7 +254,7 @@ fun RoleSelectionScreen(
             val rolesToAssign = state.selectedRoles.filter { it.isForAssignment }
             val extraRoles = state.selectedRoles.filter { !it.isForAssignment }
 
-            Text("Zu vergeben (${rolesToAssign.size}/${state.players.size}):", style = MaterialTheme.typography.titleMedium)
+            Text("Zu vergeben (${rolesToAssign.size}/${state.participants.size}):", style = MaterialTheme.typography.titleMedium)
             LazyColumn(modifier = Modifier.height(120.dp)) {
                 items(rolesToAssign) { sRole ->
                     val cat = getTeamCategory(sRole.role.team)

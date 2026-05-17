@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,14 +16,23 @@ import com.github.henry1986.elbtal.viewmodel.GameViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ParticipantScreen(viewModel: GameViewModel, onNavigateToRoles: () -> Unit) {
+fun ParticipantScreen(
+    viewModel: GameViewModel,
+    onNavigateToRoles: () -> Unit,
+    onMenuClick: () -> Unit
+) {
     val state by viewModel.state.collectAsState()
     var playerName by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Teilnehmer verwalten") }
+                title = { Text("Teilnehmer verwalten") },
+                navigationIcon = {
+                    IconButton(onClick = onMenuClick) {
+                        Icon(Icons.Default.Menu, contentDescription = "Menü")
+                    }
+                }
             )
         },
         floatingActionButton = {
@@ -54,7 +64,7 @@ fun ParticipantScreen(viewModel: GameViewModel, onNavigateToRoles: () -> Unit) {
                 IconButton(
                     onClick = {
                         if (playerName.isNotBlank()) {
-                            viewModel.addPlayer(playerName)
+                            viewModel.addParticipant(playerName)
                             playerName = ""
                         }
                     },
@@ -67,7 +77,7 @@ fun ParticipantScreen(viewModel: GameViewModel, onNavigateToRoles: () -> Unit) {
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Teilnehmer (${state.players.size})",
+                text = "Teilnehmer (${state.participants.size})",
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -77,7 +87,7 @@ fun ParticipantScreen(viewModel: GameViewModel, onNavigateToRoles: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(state.players, key = { it.id }) { player ->
+                items(state.participants, key = { it.id }) { participant ->
                     Card(
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -88,8 +98,8 @@ fun ParticipantScreen(viewModel: GameViewModel, onNavigateToRoles: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(player.name)
-                            IconButton(onClick = { viewModel.removePlayer(player.id) }) {
+                            Text(participant.name)
+                            IconButton(onClick = { viewModel.removeParticipant(participant.id) }) {
                                 Icon(
                                     Icons.Default.Delete,
                                     contentDescription = "Entfernen",

@@ -20,159 +20,183 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(GameState())
     val state: StateFlow<GameState> = _state.asStateFlow()
 
+    // Temporäre Zuordnung während des Setups (ParticipantID -> SelectedRoleID)
+    private val _assignmentMap = MutableStateFlow<Map<String, String>>(emptyMap())
+    val assignmentMap: StateFlow<Map<String, String>> = _assignmentMap.asStateFlow()
+
     init {
-        val savedPlayers = participantRepository.loadParticipants()
+        val savedParticipants = participantRepository.loadParticipants()
         val savedSets = gameSetRepository.loadSets()
-        _state.update { it.copy(players = savedPlayers, savedSets = savedSets) }
+        _state.update { it.copy(participants = savedParticipants, savedSets = savedSets) }
     }
 
-    private fun saveCurrentParticipants() {
-        participantRepository.saveParticipants(_state.value.players)
+    private fun saveParticipants() {
+        participantRepository.saveParticipants(_state.value.participants)
     }
 
-    fun addPlayer(name: String, selectedRoleId: String? = null) {
+    // --- TEILNEHMER & SITZORDNUNG ---
+
+    fun addParticipant(name: String) {
         if (name.isBlank()) return
-        _state.update { currentState ->
-            val newPlayer = Player(
-                id = UUID.randomUUID().toString(),
-                name = name.trim(),
-                selectedRoleId = selectedRoleId
-            )
-            currentState.copy(players = currentState.players + newPlayer)
-        }
-        saveCurrentParticipants()
+        _state.update { it.copy(participants = it.participants + Participant(UUID.randomUUID().toString(), name.trim())) }
+        saveParticipants()
     }
 
-    fun removePlayer(playerId: String) {
-        _state.update { currentState ->
-            currentState.copy(players = currentState.players.filter { it.id != playerId })
-        }
-        saveCurrentParticipants()
+    fun addParticipantAndAssign(name: String, selectedRoleId: String) {
+        if (name.isBlank()) return
+        val newId = UUID.randomUUID().toString()
+        _state.update { it.copy(participants = it.participants + Participant(newId, name.trim())) }
+        _assignmentMap.update { it + (newId to selectedRoleId) }
+        saveParticipants()
     }
 
-    fun updatePlayerStatus(playerId: String, newStatus: PlayerStatus) {
-        _state.update { currentState ->
-            currentState.copy(
-                players = currentState.players.map { player ->
-                    if (player.id == playerId) player.copy(status = newStatus) else player
-                }
-            )
-        }
+    fun removeParticipant(id: String) {
+        _state.update { it.copy(participants = it.participants.filter { p -> p.id != id }) }
+        _assignmentMap.update { it.filterKeys { k -> k != id } }
+        saveParticipants()
     }
 
-    private fun sortRoles(roles: List<SelectedRole>): List<SelectedRole> {
-        val teamOrder = mapOf(
-            Team.DORF to 1,
-            Team.WERWOELF to 2,
-            Team.VAMPIRE to 3,
-            Team.SONSTIGE to 4
-        )
-        return roles.sortedWith(
-            compareBy<SelectedRole> { teamOrder[it.role.team] ?: 5 }
-                .thenBy { it.role.id }
-        )
+    fun swapPlayers(index1: Int, index2: Int) {
+        _state.update { currentState ->
+            val newList = currentState.participants.toMutableList()
+            if (index1 in newList.indices && index2 in newList.indices) {
+                val temp = newList[index1]
+                newList[index1] = newList[index2]
+                newList[index2] = temp
+                currentState.copy(participants = newList)
+            } else currentState
+        }
+        saveParticipants()
     }
+
+    // --- ROLLENWAHL ---
 
     fun addRoleToGame(role: Role, isForAssignment: Boolean = true) {
-        _state.update { currentState ->
-            val newList = currentState.selectedRoles + SelectedRole(role = role, isForAssignment = isForAssignment)
-            currentState.copy(selectedRoles = sortRoles(newList))
-        }
+        _state.update { it.copy(selectedRoles = sortRoles(it.selectedRoles + SelectedRole(role = role, isForAssignment = isForAssignment))) }
     }
 
     fun removeRoleFromGame(selectedRoleId: String) {
-        _state.update { currentState ->
-            val newPlayers = currentState.players.map { 
-                if (it.selectedRoleId == selectedRoleId) it.copy(selectedRoleId = null) else it
-            }
-            currentState.copy(
-                selectedRoles = currentState.selectedRoles.filter { it.id != selectedRoleId },
-                players = newPlayers
-            )
-        }
+        _state.update { it.copy(selectedRoles = it.selectedRoles.filter { r -> r.id != selectedRoleId }) }
+        _assignmentMap.update { it.filterValues { v -> v != selectedRoleId } }
     }
 
-    fun saveCurrentAsSet(name: String) {
-        if (name.isBlank()) return
-        _state.update { currentState ->
-            val newSet = GameSet(
-                name = name,
-                roleIds = currentState.selectedRoles.filter { it.isForAssignment }.map { it.role.id },
-                extraRoleIds = currentState.selectedRoles.filter { !it.isForAssignment }.map { it.role.id }
-            )
-            val newSets = currentState.savedSets + newSet
-            gameSetRepository.saveSets(newSets)
-            currentState.copy(savedSets = newSets)
-        }
+    private fun sortRoles(roles: List<SelectedRole>): List<SelectedRole> {
+        val teamOrder = mapOf(Team.DORF to 1, Team.WERWOELF to 2, Team.VAMPIRE to 3, Team.SONSTIGE to 4)
+        return roles.sortedWith(compareBy<SelectedRole> { teamOrder[it.role.team] ?: 5 }.thenBy { it.role.id })
     }
 
-    fun deleteSet(setId: String) {
-        _state.update { currentState ->
-            val newSets = currentState.savedSets.filter { it.id != setId }
-            gameSetRepository.saveSets(newSets)
-            currentState.copy(savedSets = newSets)
-        }
-    }
+    // --- ZUORDNUNG (Assignment) ---
 
-    fun loadSet(set: GameSet) {
-        _state.update { currentState ->
-            val newSelectedRoles = mutableListOf<SelectedRole>()
-            
-            set.roleIds.forEach { id ->
-                RoleRepository.getRoleById(id)?.let { role ->
-                    newSelectedRoles.add(SelectedRole(role = role, isForAssignment = true))
-                }
+    fun assignParticipantToSelectedRole(participantId: String, selectedRoleId: String?) {
+        _assignmentMap.update { current ->
+            val newMap = current.toMutableMap()
+            if (selectedRoleId == null) {
+                newMap.remove(participantId)
+            } else {
+                newMap.entries.removeIf { it.value == selectedRoleId }
+                newMap[participantId] = selectedRoleId
             }
-            set.extraRoleIds.forEach { id ->
-                RoleRepository.getRoleById(id)?.let { role ->
-                    newSelectedRoles.add(SelectedRole(role = role, isForAssignment = false))
-                }
-            }
-            
-            currentState.copy(selectedRoles = sortRoles(newSelectedRoles))
+            newMap
         }
     }
 
     fun assignRolesRandomly() {
-        _state.update { currentState ->
-            val rolesToAssign = currentState.selectedRoles.filter { it.isForAssignment }.shuffled()
-            val newPlayers = currentState.players.mapIndexed { index, player ->
-                player.copy(selectedRoleId = rolesToAssign.getOrNull(index)?.id)
-            }
-            currentState.copy(players = newPlayers)
+        val participants = _state.value.participants
+        val roles = _state.value.selectedRoles.filter { it.isForAssignment }.shuffled()
+        val newMap = mutableMapOf<String, String>()
+        participants.forEachIndexed { index, participant ->
+            roles.getOrNull(index)?.let { newMap[participant.id] = it.id }
         }
+        _assignmentMap.value = newMap
     }
 
-    fun swapSelectedRoles(role1Id: String, role2Id: String) {
-        _state.update { currentState ->
-            val p1 = currentState.players.find { it.selectedRoleId == role1Id }
-            val p2 = currentState.players.find { it.selectedRoleId == role2Id }
+    fun swapAssignments(role1Id: String, role2Id: String) {
+        _assignmentMap.update { current ->
+            val newMap = current.toMutableMap()
+            val p1Id = current.entries.find { it.value == role1Id }?.key
+            val p2Id = current.entries.find { it.value == role2Id }?.key
             
-            val newPlayers = currentState.players.map { player ->
-                when {
-                    player.id == p1?.id -> player.copy(selectedRoleId = role2Id)
-                    player.id == p2?.id -> player.copy(selectedRoleId = role1Id)
-                    else -> player
-                }
-            }
-            currentState.copy(players = newPlayers)
+            if (p1Id != null) newMap[p1Id] = role2Id
+            if (p2Id != null) newMap[p2Id] = role1Id
+            
+            newMap
         }
     }
 
-    fun assignPlayerToRole(playerId: String, selectedRoleId: String?) {
+    // --- SPIEL-LOGIK ---
+
+    fun startGame() {
         _state.update { currentState ->
-            val newPlayers = currentState.players.map { player ->
-                when {
-                    player.id == playerId -> player.copy(selectedRoleId = selectedRoleId)
-                    player.selectedRoleId == selectedRoleId && selectedRoleId != null -> player.copy(selectedRoleId = null)
-                    else -> player
-                }
+            val players = currentState.participants.mapNotNull { p ->
+                val sRoleId = _assignmentMap.value[p.id]
+                val sRole = currentState.selectedRoles.find { it.id == sRoleId }
+                sRole?.let { PlayerInGame(p.id, it.role) }
             }
-            currentState.copy(players = newPlayers)
+            currentState.copy(activeGame = GameSession(players = players, currentPhase = GamePhase.NIGHT, nightCount = 1))
         }
     }
 
-    fun setPhase(phase: GamePhase) {
-        _state.update { it.copy(currentPhase = phase) }
+    fun stopGame() {
+        _state.update { it.copy(activeGame = null) }
+    }
+
+    fun addEvent(type: EventType, targetId: String, actorId: String? = null) {
+        val game = _state.value.activeGame ?: return
+        val event = GameEvent(
+            phase = game.currentPhase,
+            nightNumber = game.nightCount,
+            type = type,
+            actorParticipantId = actorId,
+            targetParticipantId = targetId
+        )
+        _state.update { currentState ->
+            val updatedGame = currentState.activeGame?.let { it.copy(eventLog = it.eventLog + event) }
+            currentState.copy(activeGame = updatedGame)
+        }
+    }
+
+    fun undoLastEvent() {
+        _state.update { currentState ->
+            val game = currentState.activeGame ?: return@update currentState
+            if (game.eventLog.isEmpty()) return@update currentState
+            currentState.copy(activeGame = game.copy(eventLog = game.eventLog.dropLast(1)))
+        }
+    }
+
+    fun updatePlayerStatus(participantId: String, newStatus: PlayerStatus) {
+        _state.update { currentState ->
+            val game = currentState.activeGame ?: return@update currentState
+            val newPlayers = game.players.map { 
+                if (it.participantId == participantId) it.copy(status = newStatus) else it
+            }
+            currentState.copy(activeGame = game.copy(players = newPlayers))
+        }
+        addEvent(EventType.STATUS_CHANGE_MANUAL, participantId)
+    }
+
+    // --- SETS ---
+    fun saveCurrentAsSet(name: String) {
+        if (name.isBlank()) return
+        val newSet = GameSet(
+            name = name,
+            roleIds = _state.value.selectedRoles.filter { it.isForAssignment }.map { it.role.id },
+            extraRoleIds = _state.value.selectedRoles.filter { !it.isForAssignment }.map { it.role.id }
+        )
+        val newSets = _state.value.savedSets + newSet
+        gameSetRepository.saveSets(newSets)
+        _state.update { it.copy(savedSets = newSets) }
+    }
+
+    fun deleteSet(setId: String) {
+        val newSets = _state.value.savedSets.filter { it.id != setId }
+        gameSetRepository.saveSets(newSets)
+        _state.update { it.copy(savedSets = newSets) }
+    }
+
+    fun loadSet(set: GameSet) {
+        val newSelectedRoles = mutableListOf<SelectedRole>()
+        set.roleIds.forEach { id -> RoleRepository.getRoleById(id)?.let { role -> newSelectedRoles.add(SelectedRole(role = role, isForAssignment = true)) } }
+        set.extraRoleIds.forEach { id -> RoleRepository.getRoleById(id)?.let { role -> newSelectedRoles.add(SelectedRole(role = role, isForAssignment = false)) } }
+        _state.update { it.copy(selectedRoles = sortRoles(newSelectedRoles)) }
     }
 }

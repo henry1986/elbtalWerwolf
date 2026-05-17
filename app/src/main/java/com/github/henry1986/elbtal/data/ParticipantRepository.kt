@@ -1,16 +1,16 @@
 package com.github.henry1986.elbtal.data
 
 import android.content.Context
-import com.github.henry1986.elbtal.model.Player
+import com.github.henry1986.elbtal.model.Participant
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
 class ParticipantRepository(private val context: Context) {
-    private val fileName = "participants.json"
+    private val fileName = "participants_new.json" // Neuer Name wegen Typ-Änderung
     private val file get() = File(context.filesDir, fileName)
 
-    fun saveParticipants(participants: List<Player>) {
+    fun saveParticipants(participants: List<Participant>) {
         try {
             val json = Json.encodeToString(participants)
             file.writeText(json)
@@ -19,7 +19,7 @@ class ParticipantRepository(private val context: Context) {
         }
     }
 
-    fun loadParticipants(): List<Player> {
+    fun loadParticipants(): List<Participant> {
         return try {
             if (file.exists()) {
                 val json = file.readText()
