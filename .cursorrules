@@ -1,0 +1,21 @@
+# ElbtalWerwolf Coding Guidelines & Architecture Rules
+
+You must strictly follow these rules when modifying or creating code in this project:
+
+## 1. Immutability First
+- All data classes (`data class`) MUST be completely immutable.
+- Use `val` for all properties. Do NOT use `var`.
+- Collections in data classes must be immutable (e.g., use `List` instead of `MutableList`, `Set` instead of `MutableSet`, `Map` instead of `MutableMap`).
+
+## 2. State Modifications
+- Changes to the state must be realized exclusively using the `.copy()` function of data classes.
+- Example: `state.copy(players = newPlayers)`
+
+## 3. State Management
+- Use a clean Unidirectional Data Flow (UDF) pattern with ViewModels.
+- The UI (Jetpack Compose) must observe the state and send events/actions to the ViewModel.
+- The UI must NEVER directly manipulate the state.
+
+## 4. Encapsulation & Visibility
+- Be "Private First": Prefer `private` visibility over `public` or internal where possible.
+- Internal implementation details of a ViewModel or Model must not be exposed to the outside.
