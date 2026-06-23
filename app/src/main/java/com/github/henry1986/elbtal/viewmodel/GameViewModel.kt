@@ -2,6 +2,7 @@ package com.github.henry1986.elbtal.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.github.henry1986.elbtal.data.FirebaseService
 import com.github.henry1986.elbtal.data.GameSetRepository
 import com.github.henry1986.elbtal.data.ParticipantRepository
 import com.github.henry1986.elbtal.data.RoleRepository
@@ -16,6 +17,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val participantRepository = ParticipantRepository(application)
     private val gameSetRepository = GameSetRepository(application)
+    private val firebaseService = FirebaseService()
     
     private val _state = MutableStateFlow(GameState())
     val state: StateFlow<GameState> = _state.asStateFlow()
@@ -36,24 +38,55 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- TEILNEHMER & SITZORDNUNG ---
 
+    fun createFirebaseLobby(onComplete: (String?) -> Unit = {}) {
+        firebaseService.createLobby(
+            onSuccess = { code ->
+                _state.update { it.copy(lobbyId = code) }
+                firebaseService.observePlayers(code) { onlineParticipants ->
+                    _state.update { it.copy(participants = onlineParticipants) }
+                    saveParticipants()
+                }
+                onComplete(code)
+            },
+            onFailure = {
+                onComplete(null)
+            }
+        )
+    }
+
     fun addParticipant(name: String) {
         if (name.isBlank()) return
-        _state.update { it.copy(participants = it.participants + Participant(UUID.randomUUID().toString(), name.trim())) }
+        val newId = UUID.randomUUID().toString()
+        val participant = Participant(newId, name.trim())
+        _state.update { it.copy(participants = it.participants + participant) }
         saveParticipants()
+        
+        _state.value.lobbyId?.let { lobbyId ->
+            firebaseService.addPlayerToLobby(lobbyId, participant)
+        }
     }
 
     fun addParticipantAndAssign(name: String, selectedRoleId: String) {
         if (name.isBlank()) return
         val newId = UUID.randomUUID().toString()
-        _state.update { it.copy(participants = it.participants + Participant(newId, name.trim())) }
+        val participant = Participant(newId, name.trim())
+        _state.update { it.copy(participants = it.participants + participant) }
         _assignmentMap.update { it + (newId to selectedRoleId) }
         saveParticipants()
+        
+        _state.value.lobbyId?.let { lobbyId ->
+            firebaseService.addPlayerToLobby(lobbyId, participant)
+        }
     }
 
     fun removeParticipant(id: String) {
         _state.update { it.copy(participants = it.participants.filter { p -> p.id != id }) }
         _assignmentMap.update { it.filterKeys { k -> k != id } }
         saveParticipants()
+        
+        _state.value.lobbyId?.let { lobbyId ->
+            firebaseService.removePlayerFromLobby(lobbyId, id)
+        }
     }
 
     fun swapPlayers(index1: Int, index2: Int) {
@@ -143,18 +176,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     // --- SPIEL-LOGIK ---
 
     fun startGame() {
+        val currentLobbyId = _state.value.lobbyId
         _state.update { currentState ->
             val players = currentState.participants.mapNotNull { p ->
                 val sRoleId = _assignmentMap.value[p.id]
                 val sRole = currentState.selectedRoles.find { it.id == sRoleId }
                 sRole?.let { PlayerInGame(p.id, it.role) }
             }
+            if (currentLobbyId != null) {
+                firebaseService.syncGamePlayers(currentLobbyId, players)
+                firebaseService.updateLobbyState(currentLobbyId, GamePhase.NIGHT, 1)
+            }
             currentState.copy(activeGame = GameSession(players = players, currentPhase = GamePhase.NIGHT, nightCount = 1))
         }
     }
 
     fun stopGame() {
-        _state.update { it.copy(activeGame = null) }
+        val currentLobbyId = _state.value.lobbyId
+        if (currentLobbyId != null) {
+            firebaseService.closeLobby(currentLobbyId)
+        }
+        _state.update { it.copy(activeGame = null, lobbyId = null) }
     }
 
     fun addEvent(type: EventType, targetId: String, actorId: String? = null) {
@@ -181,14 +223,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updatePlayerStatus(participantId: String, newStatus: PlayerStatus) {
+        val currentLobbyId = _state.value.lobbyId
         _state.update { currentState ->
             val game = currentState.activeGame ?: return@update currentState
             val newPlayers = game.players.map { 
                 if (it.participantId == participantId) it.copy(status = newStatus) else it
             }
+            if (currentLobbyId != null) {
+                firebaseService.updatePlayerStatus(currentLobbyId, participantId, newStatus)
+            }
             currentState.copy(activeGame = game.copy(players = newPlayers))
         }
         addEvent(EventType.STATUS_CHANGE_MANUAL, participantId)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        val currentLobbyId = _state.value.lobbyId
+        if (currentLobbyId != null) {
+            firebaseService.closeLobby(currentLobbyId)
+        }
     }
 
     // --- SETS ---

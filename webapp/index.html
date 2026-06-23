@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elbtal Werwolf - Spieler-Begleiter</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="stars"></div>
+    <div class="twinkling"></div>
+
+    <main class="app-container">
+        <!-- 1. JOIN SCREEN -->
+        <section id="screen-join" class="screen active">
+            <h1 class="game-title">Elbtal Werwolf</h1>
+            <p class="subtitle">Tritt dem Spiel deines Moderators bei</p>
+
+            <form id="join-form" class="card">
+                <div class="input-group">
+                    <label for="input-code">Raum-Code</label>
+                    <input type="text" id="input-code" placeholder="Z.B. 1234" maxlength="4" required autocomplete="off">
+                </div>
+
+                <div class="input-group">
+                    <label for="input-name">Dein Name</label>
+                    <input type="text" id="input-name" placeholder="Wie heißt du?" required autocomplete="off">
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="btn-join">
+                    <span>Spiel beitreten</span>
+                </button>
+            </form>
+            <div id="join-error" class="error-msg hidden"></div>
+        </section>
+
+        <!-- 2. LOBBY SCREEN (Warten auf Start) -->
+        <section id="screen-lobby" class="screen">
+            <h1 class="game-title smaller">Lobby</h1>
+            <div class="card status-card">
+                <p class="info-text">Erfolgreich beigetreten als</p>
+                <h2 id="lobby-player-name" class="player-highlight">--</h2>
+                <div class="room-indicator">
+                    <span>Raum:</span>
+                    <strong id="lobby-room-code">----</strong>
+                </div>
+            </div>
+
+            <div class="waiting-animation">
+                <div class="spinner"></div>
+                <p>Warten auf den Spielleiter...</p>
+            </div>
+
+            <button id="btn-leave-lobby" class="btn btn-secondary">Verlassen</button>
+        </section>
+
+        <!-- 3. GAME SCREEN (Rolle & Phase) -->
+        <section id="screen-game" class="screen">
+            <div class="game-header">
+                <div class="room-indicator-small">Raum: <span id="game-room-code">----</span></div>
+                <div id="game-phase-badge" class="phase-badge">Nacht</div>
+            </div>
+
+            <!-- ROLLE REVEAL CARD -->
+            <div class="role-reveal-container">
+                <div class="card role-card" id="role-card">
+                    <div class="card-face card-front">
+                        <div class="eye-icon">👁️‍🗨️</div>
+                        <p class="tap-instruction">Berühren & Halten zum Aufdecken</p>
+                    </div>
+                    <div class="card-face card-back">
+                        <p class="role-label">Deine geheime Rolle:</p>
+                        <h2 id="player-role-name" class="role-name">Dorfbewohner</h2>
+                        <div class="role-badge" id="player-team-badge">Dorf</div>
+                        <p id="player-status-text" class="status-alive">Du bist am Leben</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="game-info-card card">
+                <h3>Spielstatus</h3>
+                <p>Status: <strong id="player-alive-status">Lebendig</strong></p>
+                <p>Aktuelle Nacht: <strong id="game-night-count">1</strong></p>
+            </div>
+
+            <button id="btn-exit-game" class="btn btn-secondary">Spiel verlassen</button>
+        </section>
+    </main>
+
+    <!-- App Logic as Module -->
+    <script type="module" src="app.js"></script>
+</body>
+</html>

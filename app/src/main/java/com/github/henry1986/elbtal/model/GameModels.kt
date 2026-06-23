@@ -176,7 +176,8 @@ data class GameState(
     val participants: List<Participant> = emptyList(),
     val selectedRoles: List<SelectedRole> = emptyList(),
     val savedSets: List<GameSet> = emptyList(),
-    val activeGame: GameSession? = null
+    val activeGame: GameSession? = null,
+    val lobbyId: String? = null
 )
 
 enum class GamePhase {

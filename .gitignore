@@ -34,3 +34,7 @@ local.properties
 
 # APKs
 *.apk
+
+# Firebase configuration
+app/google-services.json
+
