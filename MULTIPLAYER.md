@@ -66,12 +66,24 @@ Auf dem Spielbildschirm ist die Rolle standardmäßig verdeckt. Spieler müssen 
 1. **Firebase Credentials**: 
    * Stelle sicher, dass die Datei `google-services.json` im Ordner `app/` liegt.
    * Wenn du auf einem neuen Rechner arbeitest, kopiere die Datei aus dem Backup-Pfad `/mnt/samsung/backup/google-services.json` in das `app/`-Verzeichnis.
-2. **Web-App Hosten**:
+2. **Web-App Hosten (Lokal)**:
    Starte einen lokalen Webserver im `webapp/`-Ordner:
    ```bash
    python3 -m http.server 8000
    ```
    Rufe [http://localhost:8000](http://localhost:8000) im Browser auf.
-3. **Spielablauf**:
+3. **Web-App Hosten (Produktion via Firebase Hosting)**:
+   Die Web-App kann weltweit kostenlos über Firebase Hosting bereitgestellt werden:
+   * Einloggen:
+     ```bash
+     npx firebase-tools login
+     ```
+   * Deployen:
+     ```bash
+     npx firebase-tools deploy --only hosting
+     ```
+   * URL: [https://elbtalwerwolf.web.app](https://elbtalwerwolf.web.app)
+4. **Spielablauf**:
    * Öffne die Android-App, gehe auf "Teilnehmer" und tippe auf "Lobby Erstellen".
-   * Tritt mit dem angezeigten Code in der Web-App bei.
+   * Tritt mit dem angezeigten Code in der Web-App (lokal oder online) bei.
+
