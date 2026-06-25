@@ -7,6 +7,8 @@ import com.github.henry1986.elbtal.data.GameSetRepository
 import com.github.henry1986.elbtal.data.ParticipantRepository
 import com.github.henry1986.elbtal.data.RoleRepository
 import com.github.henry1986.elbtal.model.*
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +28,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _assignmentMap = MutableStateFlow<Map<String, String>>(emptyMap())
     val assignmentMap: StateFlow<Map<String, String>> = _assignmentMap.asStateFlow()
 
+    private val _currentUser = MutableStateFlow<FirebaseUser?>(firebaseService.getCurrentUser())
+    val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
+        _currentUser.value = auth.currentUser
+    }
+
     init {
+        firebaseService.addAuthStateListener(authStateListener)
         val savedParticipants = participantRepository.loadParticipants()
         val savedSets = gameSetRepository.loadSets()
         _state.update { it.copy(participants = savedParticipants, savedSets = savedSets) }
@@ -38,10 +48,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- TEILNEHMER & SITZORDNUNG ---
 
-    fun createFirebaseLobby(onComplete: (String?) -> Unit = {}) {
+    fun createFirebaseLobby(isPublic: Boolean, onComplete: (String?) -> Unit = {}) {
+        val visibility = if (isPublic) "PUBLIC" else "PRIVATE"
         firebaseService.createLobby(
+            visibility = visibility,
             onSuccess = { code ->
-                _state.update { it.copy(lobbyId = code) }
+                _state.update { it.copy(lobbyId = code, lobbyLocked = false) }
                 firebaseService.observePlayers(code) { onlineParticipants ->
                     _state.update { it.copy(participants = onlineParticipants) }
                     saveParticipants()
@@ -53,6 +65,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         )
     }
+
+    fun toggleLobbyLock() {
+        val code = _state.value.lobbyId ?: return
+        val nextLockState = !_state.value.lobbyLocked
+        _state.update { it.copy(lobbyLocked = nextLockState) }
+        firebaseService.updateLobbyLockStatus(code, nextLockState)
+    }
+
+    fun toggleActiveLobbyVisibility() {
+        val code = _state.value.lobbyId ?: return
+        val nextPublicState = !_state.value.lobbyPublic
+        _state.update { it.copy(lobbyPublic = nextPublicState) }
+        firebaseService.updateLobbyVisibility(code, if (nextPublicState) "PUBLIC" else "PRIVATE")
+    }
+
+    fun deleteLobbyById(lobbyId: String) {
+        firebaseService.closeLobby(lobbyId)
+    }
+
+    fun observeAllLobbies(onLobbiesChanged: (List<Map<String, Any>>) -> Unit) =
+        firebaseService.observeAllLobbies(onLobbiesChanged)
 
     fun addParticipant(name: String) {
         if (name.isBlank()) return
@@ -196,7 +229,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (currentLobbyId != null) {
             firebaseService.closeLobby(currentLobbyId)
         }
-        _state.update { it.copy(activeGame = null, lobbyId = null) }
+        _state.update { it.copy(activeGame = null, lobbyId = null, lobbyLocked = false) }
     }
 
     fun addEvent(type: EventType, targetId: String, actorId: String? = null) {
@@ -239,10 +272,57 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        firebaseService.removeAuthStateListener(authStateListener)
         val currentLobbyId = _state.value.lobbyId
         if (currentLobbyId != null) {
             firebaseService.closeLobby(currentLobbyId)
         }
+    }
+
+    fun signInWithGoogle(idToken: String, onComplete: (Boolean) -> Unit = {}) {
+        firebaseService.signInWithGoogle(
+            idToken = idToken,
+            onSuccess = {
+                onComplete(true)
+            },
+            onFailure = {
+                onComplete(false)
+            }
+        )
+    }
+
+    fun signOut() {
+        firebaseService.signOut()
+    }
+
+    fun signInWithEmail(email: String, password: String, onComplete: (Boolean, String?) -> Unit) {
+        firebaseService.signInWithEmail(
+            email = email,
+            password = password,
+            onSuccess = {
+                onComplete(true, null)
+            },
+            onFailure = { e ->
+                onComplete(false, e.localizedMessage)
+            }
+        )
+    }
+
+    fun registerWithEmail(email: String, password: String, onComplete: (Boolean, String?) -> Unit) {
+        firebaseService.registerWithEmail(
+            email = email,
+            password = password,
+            onSuccess = {
+                onComplete(true, null)
+            },
+            onFailure = { e ->
+                onComplete(false, e.localizedMessage)
+            }
+        )
+    }
+
+    fun deleteAllLobbies() {
+        firebaseService.deleteAllLobbies()
     }
 
     // --- SETS ---

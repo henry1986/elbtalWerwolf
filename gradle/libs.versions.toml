@@ -11,9 +11,11 @@ kotlin = "2.2.10"
 serialization = "1.6.3"
 composeBom = "2026.02.01"
 googleServices = "4.4.1"
+playServicesAuth = "21.2.0"
 firebaseBom = "32.8.0"
 
 [libraries]
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

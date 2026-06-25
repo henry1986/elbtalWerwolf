@@ -8,7 +8,10 @@ import {
     getDoc, 
     onSnapshot, 
     deleteDoc, 
-    serverTimestamp 
+    serverTimestamp,
+    query,
+    collection,
+    where
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // HIER DEINE FIREBASE CONFIG EINTRAGEN
@@ -33,6 +36,7 @@ let currentLobbyId = "";
 let currentPlayerId = "";
 let unsubscribeLobby = null;
 let unsubscribePlayer = null;
+let unsubscribePublicLobbies = null;
 
 // UI Elements
 const screenJoin = document.getElementById("screen-join");
@@ -58,10 +62,20 @@ const gameNightCount = document.getElementById("game-night-count");
 const btnExitGame = document.getElementById("btn-exit-game");
 const roleCard = document.getElementById("role-card");
 
+const publicLobbiesSection = document.getElementById("public-lobbies-section");
+const publicLobbiesList = document.getElementById("public-lobbies-list");
+
 // Screen transitions
 function showScreen(screen) {
     [screenJoin, screenLobby, screenGame].forEach(s => s.classList.remove("active"));
     screen.classList.add("active");
+    if (screen !== screenJoin) {
+        if (unsubscribePublicLobbies) {
+            unsubscribePublicLobbies();
+            unsubscribePublicLobbies = null;
+        }
+        publicLobbiesSection.classList.add("hidden");
+    }
 }
 
 // Show error helper
@@ -94,6 +108,69 @@ function formatRole(roleId) {
     return ROLE_MAPPING[cleanId] || { name: roleId, team: "sonstige" };
 }
 
+// UUID Generator Helper
+function generateUUID() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+    // Fallback generator
+    return "sec-" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+}
+
+// Check and join a player from their lobby & player IDs
+async function checkAndJoinFromUrl(lobbyId, playerId) {
+    try {
+        clearError();
+        // Sign in anonymously first to authenticate
+        await signInAnonymously(auth);
+
+        const lobbyRef = doc(db, "lobbies", lobbyId);
+        const lobbySnap = await getDoc(lobbyRef);
+
+        const playerRef = doc(db, "lobbies", lobbyId, "players", playerId);
+        const playerSnap = await getDoc(playerRef);
+
+        if (!lobbySnap.exists() || !playerSnap.exists()) {
+            // Clean up session and redirect to clean home page
+            localStorage.removeItem("lobbyId");
+            localStorage.removeItem("playerId");
+            window.history.replaceState({}, document.title, window.location.pathname);
+            showScreen(screenJoin);
+            showError("Spieler oder Lobby existiert nicht mehr.");
+            listenToPublicLobbies();
+            return;
+        }
+
+        const playerData = playerSnap.data();
+        currentLobbyId = lobbyId;
+        currentPlayerId = playerId;
+
+        // Persist session
+        localStorage.setItem("lobbyId", lobbyId);
+        localStorage.setItem("playerId", playerId);
+
+        // Update URL search parameters
+        const newUrl = `${window.location.pathname}?lobby=${lobbyId}&player=${playerId}`;
+        window.history.replaceState({}, document.title, newUrl);
+
+        lobbyPlayerName.innerText = playerData.name;
+        lobbyRoomCode.innerText = lobbyId;
+        showScreen(screenLobby);
+
+        // Listen for updates
+        listenToGame();
+    } catch (err) {
+        console.error(err);
+        // Clean up session and redirect to clean home page on errors (like permission denied for deleted documents)
+        localStorage.removeItem("lobbyId");
+        localStorage.removeItem("playerId");
+        window.history.replaceState({}, document.title, window.location.pathname);
+        showScreen(screenJoin);
+        showError("Spieler oder Lobby existiert nicht mehr.");
+        listenToPublicLobbies();
+    }
+}
+
 // JOIN LOBBY ACTION
 joinForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -106,8 +183,7 @@ joinForm.addEventListener("submit", async (e) => {
 
     try {
         // Sign in anonymously first
-        const userCredential = await signInAnonymously(auth);
-        currentPlayerId = userCredential.user.uid;
+        await signInAnonymously(auth);
 
         // Check if lobby exists
         const lobbyRef = doc(db, "lobbies", code);
@@ -118,8 +194,17 @@ joinForm.addEventListener("submit", async (e) => {
             return;
         }
 
+        // Check if lobby is locked
+        if (lobbySnap.data().locked) {
+            showError("Der Beitritt zu dieser Lobby wurde vom Spielleiter gesperrt.");
+            return;
+        }
+
+        // Generate a new unique player ID
+        const newPlayerId = generateUUID();
+
         // Add player to the lobby subcollection
-        const playerRef = doc(db, "lobbies", code, "players", currentPlayerId);
+        const playerRef = doc(db, "lobbies", code, "players", newPlayerId);
         await setDoc(playerRef, {
             name: name,
             joinedAt: serverTimestamp(),
@@ -127,7 +212,17 @@ joinForm.addEventListener("submit", async (e) => {
             status: "LEBENDIG"
         });
 
+        // Persist player name and session
+        localStorage.setItem("playerName", name);
         currentLobbyId = code;
+        currentPlayerId = newPlayerId;
+        localStorage.setItem("lobbyId", code);
+        localStorage.setItem("playerId", newPlayerId);
+
+        // Update URL search parameters
+        const newUrl = `${window.location.pathname}?lobby=${code}&player=${newPlayerId}`;
+        window.history.replaceState({}, document.title, newUrl);
+
         lobbyPlayerName.innerText = name;
         lobbyRoomCode.innerText = code;
         showScreen(screenLobby);
@@ -166,7 +261,7 @@ function listenToGame() {
     unsubscribePlayer = onSnapshot(doc(db, "lobbies", currentLobbyId, "players", currentPlayerId), (docSnap) => {
         if (!docSnap.exists()) {
             // Host kicked player or lobby reset
-            exitToJoin("Du wurdest aus der Lobby entfernt.");
+            exitToJoin("Du wurde aus der Lobby entfernt.");
             return;
         }
 
@@ -232,17 +327,6 @@ roleCard.addEventListener("mouseleave", () => {
     hideRole();
 });
 
-// LEAVE LOBBY / EXIT
-async function leaveLobbyFromDb() {
-    if (currentLobbyId && currentPlayerId) {
-        try {
-            await deleteDoc(doc(db, "lobbies", currentLobbyId, "players", currentPlayerId));
-        } catch (err) {
-            console.error("Failed to delete player from DB", err);
-        }
-    }
-}
-
 function cleanListeners() {
     if (unsubscribeLobby) unsubscribeLobby();
     if (unsubscribePlayer) unsubscribePlayer();
@@ -252,11 +336,95 @@ function cleanListeners() {
 
 async function exitToJoin(message = "") {
     cleanListeners();
-    await leaveLobbyFromDb();
+    // Do NOT delete player from DB anymore - they should only be deleted by host
+    localStorage.removeItem("lobbyId");
+    localStorage.removeItem("playerId");
     currentLobbyId = "";
+    currentPlayerId = "";
+    // Reset browser URL
+    window.history.replaceState({}, document.title, window.location.pathname);
     showScreen(screenJoin);
     if (message) showError(message);
+    listenToPublicLobbies();
 }
 
 btnLeaveLobby.addEventListener("click", () => exitToJoin());
 btnExitGame.addEventListener("click", () => exitToJoin());
+
+// Listen for active public lobbies in Firestore
+function listenToPublicLobbies() {
+    if (unsubscribePublicLobbies) {
+        unsubscribePublicLobbies();
+    }
+    const q = query(collection(db, "lobbies"), where("visibility", "==", "PUBLIC"));
+    unsubscribePublicLobbies = onSnapshot(q, (snapshot) => {
+        publicLobbiesList.innerHTML = "";
+        
+        // Filter out in-game or locked lobbies
+        const activeLobbies = snapshot.docs.filter(docSnap => {
+            const data = docSnap.data();
+            return data.phase === "SETUP" && !data.locked;
+        });
+
+        if (activeLobbies.length === 0) {
+            publicLobbiesSection.classList.add("hidden");
+            return;
+        }
+
+        publicLobbiesSection.classList.remove("hidden");
+        activeLobbies.forEach(docSnap => {
+            const code = docSnap.id;
+            
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-secondary";
+            btn.style.width = "100%";
+            btn.style.marginTop = "8px";
+            btn.style.padding = "10px";
+            btn.style.fontSize = "0.95rem";
+            btn.style.fontWeight = "bold";
+            btn.style.borderColor = "#b71c1c";
+            btn.style.borderRadius = "8px";
+            
+            btn.innerHTML = `<span>Raum ${code} beitreten</span>`;
+            btn.addEventListener("click", () => {
+                inputCode.value = code;
+                const name = inputName.value.trim();
+                if (name) {
+                    // Trigger submit directly if name is filled
+                    joinForm.requestSubmit();
+                } else {
+                    inputName.focus();
+                }
+            });
+            publicLobbiesList.appendChild(btn);
+        });
+    }, (error) => {
+        console.error("Error listening to public lobbies:", error);
+    });
+}
+
+// Initialize Session on Load
+async function initSession() {
+    const savedName = localStorage.getItem("playerName");
+    if (savedName) {
+        inputName.value = savedName;
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlLobby = urlParams.get('lobby');
+    const urlPlayer = urlParams.get('player');
+
+    if (urlLobby && urlPlayer) {
+        await checkAndJoinFromUrl(urlLobby, urlPlayer);
+    } else {
+        const savedLobby = localStorage.getItem("lobbyId");
+        const savedPlayer = localStorage.getItem("playerId");
+        if (savedLobby && savedPlayer) {
+            await checkAndJoinFromUrl(savedLobby, savedPlayer);
+        } else {
+            listenToPublicLobbies();
+        }
+    }
+}
+initSession();
