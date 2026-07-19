@@ -72,6 +72,7 @@ class FirebaseService {
             "nightCount" to 0,
             "locked" to false,
             "visibility" to visibility,
+            "ownerUid" to auth.currentUser?.uid,
             "createdAt" to com.google.firebase.Timestamp.now()
         )
 

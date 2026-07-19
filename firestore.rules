@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Regeln für Lobbies
+    match /lobbies/{lobbyId} {
+      // Jeder authentifizierte Benutzer (inkl. anonyme Web-Clients) darf Lobbies lesen und erstellen
+      allow read, create: if request.auth != null;
+      
+      // Aktualisieren und Löschen von Lobbies erlauben wir authentifizierten Benutzern.
+      // Wenn das Dokument ein 'ownerUid'-Feld hat, muss die UID des Anfragenden übereinstimmen.
+      allow update, delete: if request.auth != null && 
+        (!resource.data.keys().hasAll(['ownerUid']) || resource.data.ownerUid == request.auth.uid);
+
+      // Regeln für Spieler innerhalb einer Lobby
+      match /players/{playerId} {
+        // Jeder authentifizierte Benutzer darf die Spielerliste lesen und neue Spieler hinzufügen/aktualisieren
+        allow read, create, update, delete: if request.auth != null;
+      }
+    }
+  }
+}
