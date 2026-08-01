@@ -1,3 +1,20 @@
+/* Local Fonts */
+@font-face {
+    font-family: 'Cinzel';
+    font-style: normal;
+    font-weight: 600 800;
+    font-display: swap;
+    src: url('fonts/cinzel-latin.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Outfit';
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url('fonts/outfit-latin.woff2') format('woff2');
+}
+
 /* Global Styling */
 :root {
     --bg-dark: #080811;

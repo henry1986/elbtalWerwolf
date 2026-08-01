@@ -38,10 +38,18 @@ let unsubscribeLobby = null;
 let unsubscribePlayer = null;
 let unsubscribePublicLobbies = null;
 
+// Standard-Zugangspasswort für die private Instanz
+const ACCESS_PASSWORD = "Anne";
+
 // UI Elements
+const screenAuth = document.getElementById("screen-auth");
 const screenJoin = document.getElementById("screen-join");
 const screenLobby = document.getElementById("screen-lobby");
 const screenGame = document.getElementById("screen-game");
+
+const authForm = document.getElementById("auth-form");
+const inputPasscode = document.getElementById("input-passcode");
+const authError = document.getElementById("auth-error");
 
 const joinForm = document.getElementById("join-form");
 const inputCode = document.getElementById("input-code");
@@ -67,7 +75,7 @@ const publicLobbiesList = document.getElementById("public-lobbies-list");
 
 // Screen transitions
 function showScreen(screen) {
-    [screenJoin, screenLobby, screenGame].forEach(s => s.classList.remove("active"));
+    [screenAuth, screenJoin, screenLobby, screenGame].forEach(s => s.classList.remove("active"));
     screen.classList.add("active");
     if (screen !== screenJoin) {
         if (unsubscribePublicLobbies) {
@@ -77,6 +85,26 @@ function showScreen(screen) {
         publicLobbiesSection.classList.add("hidden");
     }
 }
+
+// Authentication Check Helper
+function isAccessGranted() {
+    return localStorage.getItem("appAccessGranted") === "true";
+}
+
+// Auth Form Handler
+authForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    authError.classList.add("hidden");
+    const entered = inputPasscode.value.trim();
+    if (entered.toLowerCase() === ACCESS_PASSWORD.toLowerCase()) {
+        localStorage.setItem("appAccessGranted", "true");
+        inputPasscode.value = "";
+        initSessionAfterAuth();
+    } else {
+        authError.innerText = "Falsches Passwort. Bitte erneut versuchen.";
+        authError.classList.remove("hidden");
+    }
+});
 
 // Show error helper
 function showError(msg) {
@@ -405,7 +433,7 @@ function listenToPublicLobbies() {
 }
 
 // Initialize Session on Load
-async function initSession() {
+async function initSessionAfterAuth() {
     const savedName = localStorage.getItem("playerName");
     if (savedName) {
         inputName.value = savedName;
@@ -423,8 +451,18 @@ async function initSession() {
         if (savedLobby && savedPlayer) {
             await checkAndJoinFromUrl(savedLobby, savedPlayer);
         } else {
+            showScreen(screenJoin);
             listenToPublicLobbies();
         }
     }
 }
+
+function initSession() {
+    if (isAccessGranted()) {
+        initSessionAfterAuth();
+    } else {
+        showScreen(screenAuth);
+    }
+}
+
 initSession();

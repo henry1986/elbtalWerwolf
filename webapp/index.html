@@ -3,20 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Elbtal Werwolf - Spieler-Begleiter</title>
+    <title>Zugang geschützt</title>
     <link rel="stylesheet" href="style.css">
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <!-- Local Fonts (via style.css) -->
 </head>
 <body>
     <div class="stars"></div>
     <div class="twinkling"></div>
 
     <main class="app-container">
+        <!-- 0. ACCESS CONTROL (PASSWORTSCHRANKE NEUTRAL) -->
+        <section id="screen-auth" class="screen active">
+            <h1 class="game-title">Zugang geschützt</h1>
+            <p class="subtitle">Bitte Passwort eingeben</p>
+
+            <form id="auth-form" class="card">
+                <div class="input-group">
+                    <label for="input-passcode">Passwort</label>
+                    <input type="password" id="input-passcode" placeholder="Passwort eingeben" required autocomplete="off">
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="btn-auth">
+                    <span>Eintreten</span>
+                </button>
+            </form>
+            <div id="auth-error" class="error-msg hidden"></div>
+        </section>
+
         <!-- 1. JOIN SCREEN -->
-        <section id="screen-join" class="screen active">
+        <section id="screen-join" class="screen">
             <h1 class="game-title">Elbtal Werwolf</h1>
             <p class="subtitle">Tritt dem Spiel deines Moderators bei</p>
 
