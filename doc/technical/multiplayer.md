@@ -93,14 +93,10 @@ Auf dem Spielbildschirm ist die Rolle standardmäßig verdeckt. Spieler müssen 
    ```
    Rufe [http://localhost:8000](http://localhost:8000) im Browser auf.
 3. **Web-App Hosten (Produktion via Firebase Hosting)**:
-   Die Web-App kann weltweit kostenlos über Firebase Hosting bereitgestellt werden:
-   * Einloggen:
+   Die Web-App kann weltweit über Firebase Hosting bereitgestellt werden:
+   * Deployen (autonom via isoliertem Service Account):
      ```bash
-     npx firebase-tools login
-     ```
-   * Deployen:
-     ```bash
-     npx firebase-tools deploy --only hosting
+     GOOGLE_APPLICATION_CREDENTIALS=service-account.json npx firebase-tools deploy --only hosting
      ```
    * URL: [https://elbtalwerwolf.web.app](https://elbtalwerwolf.web.app)
 4. **Spielablauf**:
